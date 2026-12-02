@@ -1,0 +1,28 @@
+# Example: run the reconciliation agent every night after the bank statement lands.
+# Copy into .github/workflows/ of a private ops repository that holds the ledger database.
+name: Nightly reconciliation
+
+on:
+  schedule:
+    - cron: "30 5 * * 1-5"   # 05:30 UTC on weekdays, after statements arrive
+  workflow_dispatch:
+
+jobs:
+  reconcile:
+    runs-on: ubuntu-latest
+    env:
+      ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+      LEDGEROPS_HOME: ops-data
+      LEDGEROPS_CHECKERS: ${{ vars.LEDGEROPS_CHECKERS }}   # who may approve
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12" }
+      - run: pip install "ledger-ops-agent[claude] @ git+https://github.com/manoj652/ledger-ops-agent"
+      # Statements are delivered into ops-data/inbox by your bank connectivity (SFTP / API).
+      - run: ledgerops watch ops-data/inbox --account 1010 --once
+      - run: ledgerops proposals --status pending > proposals.txt
+      - run: ledgerops verify-audit
+      - uses: actions/upload-artifact@v4
+        with: { name: reconciliation, path: "proposals.txt\nops-data/audit.jsonl" }
+      # Proposals are approved by a named checker with `ledgerops approve` or the /proposals API.

@@ -1,0 +1,36 @@
+# Scores the agent on Claude. Needs the repository secret ANTHROPIC_API_KEY; skipped when it is not set.
+name: Live eval (Claude)
+
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: "0 6 * * 1"   # weekly, Monday 06:00 UTC
+
+permissions:
+  contents: read
+
+jobs:
+  live:
+    runs-on: ubuntu-latest
+    env:
+      ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+    steps:
+      - uses: actions/checkout@v4
+        if: env.ANTHROPIC_API_KEY != ''
+      - uses: actions/setup-python@v5
+        if: env.ANTHROPIC_API_KEY != ''
+        with:
+          python-version: "3.12"
+      - run: pip install -e ".[claude]"
+        if: env.ANTHROPIC_API_KEY != ''
+      - run: ledgerops eval --live --out reports/eval
+        if: env.ANTHROPIC_API_KEY != ''
+      - run: cat reports/eval/eval.md >> "$GITHUB_STEP_SUMMARY"
+        if: always() && env.ANTHROPIC_API_KEY != ''
+      - uses: actions/upload-artifact@v4
+        if: always() && env.ANTHROPIC_API_KEY != ''
+        with:
+          name: live-eval
+          path: reports/eval/
+      - run: echo "ANTHROPIC_API_KEY secret not set; live eval skipped." >> "$GITHUB_STEP_SUMMARY"
+        if: env.ANTHROPIC_API_KEY == ''
